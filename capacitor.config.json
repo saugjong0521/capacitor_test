@@ -1,0 +1,10 @@
+{
+  "appId": "com.test.testapp",
+  "appName": "capacitor_test",
+  "webDir": "dist",
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false
+    }
+  }
+}
