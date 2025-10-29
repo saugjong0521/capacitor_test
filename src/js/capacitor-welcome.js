@@ -1,6 +1,10 @@
 import { SplashScreen } from '@capacitor/splash-screen';
 import { Camera } from '@capacitor/camera';
 import { BleClient } from '@capacitor-community/bluetooth-le';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+// BLE Advertiser 플러그인 (Capacitor 5 방식)
+const BleAdvertiser = registerPlugin('BleAdvertiser');
 
 window.customElements.define(
   'capacitor-welcome',
@@ -14,6 +18,7 @@ window.customElements.define(
 
       root.innerHTML = `
     <style>
+      /* 기존 스타일 그대로... */
       :host {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
         display: block;
@@ -47,6 +52,9 @@ window.customElements.define(
       .button-bluetooth {
         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       }
+      .button-advertise {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      }
       .button-stop {
         background-color: #dc3545;
       }
@@ -76,8 +84,7 @@ window.customElements.define(
         line-height: 1.6;
       }
       
-      /* 블루투스 스타일 */
-      #bluetooth-status {
+      #bluetooth-status, #advertise-status {
         margin-top: 15px;
         padding: 15px;
         background-color: #f8f9fa;
@@ -86,17 +93,17 @@ window.customElements.define(
         font-size: 0.9em;
         color: #495057;
       }
-      #bluetooth-status.scanning {
+      #bluetooth-status.scanning, #advertise-status.scanning {
         background-color: #fff3cd;
         border-left-color: #ffc107;
         color: #856404;
       }
-      #bluetooth-status.connected {
+      #bluetooth-status.connected, #advertise-status.connected {
         background-color: #d4edda;
         border-left-color: #28a745;
         color: #155724;
       }
-      #bluetooth-status.error {
+      #bluetooth-status.error, #advertise-status.error {
         background-color: #f8d7da;
         border-left-color: #dc3545;
         color: #721c24;
@@ -207,6 +214,27 @@ window.customElements.define(
         </div>
         
         <div id="device-list"></div>
+
+        <hr>
+
+        <h2>📡 BLE Advertiser (Send Signal)</h2>
+        <p>
+          Make your phone broadcast as a Bluetooth device!
+          <br><small style="color: #666;">💡 Other devices will be able to detect your phone.</small>
+        </p>
+        <p>
+          <button class="button button-advertise" id="start-advertising">
+            📡 Start Broadcasting
+          </button>
+          <button class="button button-stop" id="stop-advertising" style="display:none;">
+            ⏹️ Stop Broadcasting
+          </button>
+        </p>
+        
+        <div id="advertise-status">
+          Ready to broadcast. Tap "Start Broadcasting" button.
+        </div>
+
       </main>
     </div>
     `;
@@ -215,9 +243,10 @@ window.customElements.define(
     connectedCallback() {
       const self = this;
       let isScanning = false;
-      let discoveredDevices = new Map(); // deviceId를 키로 사용
+      let isAdvertising = false;
+      let discoveredDevices = new Map();
 
-      // 카메라 버튼
+      // 카메라 버튼 (기존 코드 그대로)
       self.shadowRoot.querySelector('#take-photo').addEventListener('click', async function (e) {
         try {
           const photo = await Camera.getPhoto({
@@ -235,7 +264,7 @@ window.customElements.define(
         }
       });
 
-      // 블루투스 초기화
+      // 블루투스 초기화 (기존 코드 그대로)
       async function initializeBluetooth() {
         try {
           await BleClient.initialize();
@@ -255,7 +284,13 @@ window.customElements.define(
         statusDiv.className = type;
       }
 
-      // RSSI 신호 강도 표시
+      function updateAdvertiseStatus(message, type = '') {
+        const statusDiv = self.shadowRoot.querySelector('#advertise-status');
+        statusDiv.textContent = message;
+        statusDiv.className = type;
+      }
+
+      // RSSI 신호 강도 표시 (기존 코드 그대로)
       function getRssiClass(rssi) {
         if (rssi > -60) return 'rssi-indicator';
         if (rssi > -80) return 'rssi-indicator rssi-medium';
@@ -268,7 +303,7 @@ window.customElements.define(
         return '📶 Weak';
       }
 
-      // 기기 목록 업데이트
+      // 기기 목록 업데이트 (기존 코드 그대로)
       function updateDeviceList() {
         const deviceListDiv = self.shadowRoot.querySelector('#device-list');
         
@@ -278,7 +313,7 @@ window.customElements.define(
         }
 
         deviceListDiv.innerHTML = Array.from(discoveredDevices.values())
-          .sort((a, b) => (b.rssi || -100) - (a.rssi || -100)) // RSSI 강한 순으로 정렬
+          .sort((a, b) => (b.rssi || -100) - (a.rssi || -100))
           .map(device => `
             <div class="device-item" data-device-id="${device.deviceId}">
               <strong>${device.name || 'Unknown Device'}</strong>
@@ -291,7 +326,6 @@ window.customElements.define(
             </div>
           `).join('');
 
-        // 각 기기에 클릭 이벤트 추가
         deviceListDiv.querySelectorAll('.device-item').forEach(item => {
           item.addEventListener('click', async function() {
             const deviceId = this.getAttribute('data-device-id');
@@ -303,12 +337,11 @@ window.customElements.define(
         });
       }
 
-      // 기기 연결
+      // 기기 연결 (기존 코드 그대로)
       async function connectToDevice(device) {
         updateStatus(`Connecting to ${device.name || device.deviceId}...`, 'scanning');
         
         try {
-          // 스캔 중이면 중지
           if (isScanning) {
             await BleClient.stopLEScan();
             isScanning = false;
@@ -321,15 +354,13 @@ window.customElements.define(
 
           updateStatus(`✅ Connected to ${device.name || 'Unknown Device'}!`, 'connected');
           
-          // 연결된 기기의 서비스 확인
           try {
             const services = await BleClient.getServices(device.deviceId);
             console.log('Available services:', services);
             
             let serviceInfo = services.map(s => s.uuid.substring(0, 8)).join(', ');
             updateStatus(
-              `✅ Connected to ${device.name || 'Unknown Device'}!\n` +
-              `Services: ${serviceInfo}`, 
+              `✅ Connected to ${device.name || 'Unknown Device'}!\nServices: ${serviceInfo}`, 
               'connected'
             );
           } catch (error) {
@@ -342,17 +373,15 @@ window.customElements.define(
         }
       }
 
-      // 스캔 시작 버튼
+      // 스캔 시작 버튼 (기존 코드 그대로)
       self.shadowRoot.querySelector('#scan-bluetooth').addEventListener('click', async function (e) {
         const scanButton = self.shadowRoot.querySelector('#scan-bluetooth');
         const stopButton = self.shadowRoot.querySelector('#stop-scan');
         
-        // 블루투스 초기화
         const initialized = await initializeBluetooth();
         if (!initialized) return;
 
         try {
-          // 권한 요청 및 활성화 확인
           await BleClient.requestEnable();
           
           updateStatus('🔍 Scanning for Bluetooth devices...', 'scanning');
@@ -362,13 +391,11 @@ window.customElements.define(
           stopButton.style.display = 'inline-block';
           isScanning = true;
 
-          // BLE 스캔 시작
           await BleClient.requestLEScan(
-            {},  // 모든 기기 스캔 (필터 없음)
+            {},
             (result) => {
               console.log('Device found:', result);
               
-              // 기기 정보 저장/업데이트
               discoveredDevices.set(result.device.deviceId, {
                 deviceId: result.device.deviceId,
                 name: result.device.name || result.localName,
@@ -376,13 +403,11 @@ window.customElements.define(
                 uuids: result.uuids || []
               });
               
-              // UI 업데이트
               updateDeviceList();
               updateStatus(`Found ${discoveredDevices.size} device(s)`, 'scanning');
             }
           );
 
-          // 10초 후 자동으로 스캔 중지
           setTimeout(async () => {
             if (isScanning) {
               await stopScanning();
@@ -398,7 +423,7 @@ window.customElements.define(
         }
       });
 
-      // 스캔 중지 버튼
+      // 스캔 중지 버튼 (기존 코드 그대로)
       self.shadowRoot.querySelector('#stop-scan').addEventListener('click', async function() {
         await stopScanning();
       });
@@ -421,10 +446,71 @@ window.customElements.define(
           updateStatus('Failed to stop scan: ' + error.message, 'error');
         }
       }
+
+      // ========== 🆕 BLE Advertiser 기능 ==========
+
+      // Advertising 시작 버튼
+      self.shadowRoot.querySelector('#start-advertising').addEventListener('click', async function() {
+        const startBtn = self.shadowRoot.querySelector('#start-advertising');
+        const stopBtn = self.shadowRoot.querySelector('#stop-advertising');
+
+        try {
+          if (!BleAdvertiser || typeof BleAdvertiser.startAdvertising !== 'function') {
+            updateAdvertiseStatus('❌ Native plugin not available. Is the Android plugin registered and the app rebuilt?', 'error');
+            console.error('BleAdvertiser plugin not available on this platform/runtime');
+            return;
+          }
+          updateAdvertiseStatus('📡 Starting advertising...', 'scanning');
+
+          const result = await BleAdvertiser.startAdvertising({
+            serviceUuid: '0000180A-0000-1000-8000-00805F9B34FB', // Device Information Service
+            manufacturerId: 0x004C, // Apple Company ID
+            manufacturerData: '0102030405' // Custom data (hex)
+          });
+
+          isAdvertising = true;
+          startBtn.style.display = 'none';
+          stopBtn.style.display = 'inline-block';
+          
+          updateAdvertiseStatus('✅ Broadcasting! Other devices can now detect your phone.', 'connected');
+          console.log('Advertising started:', result);
+
+        } catch (error) {
+          console.error('Advertising failed:', error);
+          updateAdvertiseStatus(`❌ Failed: ${error}`, 'error');
+        }
+      });
+
+      // Advertising 중지 버튼
+      self.shadowRoot.querySelector('#stop-advertising').addEventListener('click', async function() {
+        const startBtn = self.shadowRoot.querySelector('#start-advertising');
+        const stopBtn = self.shadowRoot.querySelector('#stop-advertising');
+
+        try {
+          if (!BleAdvertiser || typeof BleAdvertiser.stopAdvertising !== 'function') {
+            updateAdvertiseStatus('❌ Native plugin not available to stop.', 'error');
+            console.error('BleAdvertiser plugin not available on this platform/runtime');
+            return;
+          }
+          const result = await BleAdvertiser.stopAdvertising();
+          
+          isAdvertising = false;
+          startBtn.style.display = 'inline-block';
+          stopBtn.style.display = 'none';
+          
+          updateAdvertiseStatus('⏹️ Broadcasting stopped', '');
+          console.log('Advertising stopped:', result);
+
+        } catch (error) {
+          console.error('Stop failed:', error);
+          updateAdvertiseStatus(`❌ Failed to stop: ${error}`, 'error');
+        }
+      });
     }
   },
 );
 
+// titlebar는 그대로
 window.customElements.define(
   'capacitor-welcome-titlebar',
   class extends HTMLElement {
