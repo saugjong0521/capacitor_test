@@ -1,5 +1,4 @@
 import { SplashScreen } from '@capacitor/splash-screen';
-import { Camera } from '@capacitor/camera';
 import { BleClient } from '@capacitor-community/bluetooth-le';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
@@ -55,8 +54,15 @@ window.customElements.define(
       .button-advertise {
         background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
       }
+      .button-scan {
+        background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+        color: #333;
+      }
       .button-stop {
         background-color: #dc3545;
+      }
+      .button-clear {
+        background-color: #6c757d;
       }
       main {
         padding: 15px;
@@ -84,7 +90,7 @@ window.customElements.define(
         line-height: 1.6;
       }
       
-      #bluetooth-status, #advertise-status {
+      #bluetooth-status, #advertise-status, #scan-adv-status {
         margin-top: 15px;
         padding: 15px;
         background-color: #f8f9fa;
@@ -93,23 +99,23 @@ window.customElements.define(
         font-size: 0.9em;
         color: #495057;
       }
-      #bluetooth-status.scanning, #advertise-status.scanning {
+      #bluetooth-status.scanning, #advertise-status.scanning, #scan-adv-status.scanning {
         background-color: #fff3cd;
         border-left-color: #ffc107;
         color: #856404;
       }
-      #bluetooth-status.connected, #advertise-status.connected {
+      #bluetooth-status.connected, #advertise-status.connected, #scan-adv-status.connected {
         background-color: #d4edda;
         border-left-color: #28a745;
         color: #155724;
       }
-      #bluetooth-status.error, #advertise-status.error {
+      #bluetooth-status.error, #advertise-status.error, #scan-adv-status.error {
         background-color: #f8d7da;
         border-left-color: #dc3545;
         color: #721c24;
       }
       
-      #device-list {
+      #device-list, #adv-device-list {
         margin-top: 15px;
         max-height: 400px;
         overflow-y: auto;
@@ -121,13 +127,21 @@ window.customElements.define(
         border: 2px solid #667eea44;
         border-radius: 8px;
         cursor: pointer;
-        transition: all 0.3s;
+        transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
       }
       .device-item:hover {
         background: linear-gradient(135deg, #667eea33 0%, #764ba233 100%);
         border-color: #667eea;
-        transform: translateY(-2px);
         box-shadow: 0 4px 8px rgba(102, 126, 234, 0.2);
+      }
+      .device-item.highlight {
+        background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+        border: 2px solid #fbbf24;
+        animation: highlight-pulse 2s ease-in-out infinite;
+      }
+      @keyframes highlight-pulse {
+        0%, 100% { border-color: #fbbf24; }
+        50% { border-color: #f59e0b; }
       }
       .device-item strong {
         font-size: 1.1em;
@@ -161,41 +175,29 @@ window.customElements.define(
       .rssi-medium {
         background-color: #ffc107;
       }
+      .my-device-label {
+        color: #f59e0b;
+        font-weight: 600;
+        margin-top: 8px;
+        display: block;
+      }
+      .scan-count {
+        text-align: center;
+        padding: 10px;
+        background: #e0f2fe;
+        border-radius: 8px;
+        margin: 10px 0;
+        font-size: 0.9em;
+        color: #0c4a6e;
+        font-weight: 600;
+      }
     </style>
     <div>
       <capacitor-welcome-titlebar>
-        <h1>Capacitor</h1>
+        <h1>Capacitor BLE Test</h1>
       </capacitor-welcome-titlebar>
       <main>
-        <p>
-          Capacitor makes it easy to build powerful apps for the app stores, mobile web (Progressive Web Apps), and desktop, all
-          with a single code base.
-        </p>
-        <h2>Getting Started</h2>
-        <p>
-          You'll probably need a UI framework to build a full-featured app. Might we recommend
-          <a target="_blank" href="http://ionicframework.com/">Ionic</a>?
-        </p>
-        <p>
-          Visit <a href="https://capacitorjs.com">capacitorjs.com</a> for information
-          on using native features, building plugins, and more.
-        </p>
-        <a href="https://capacitorjs.com" target="_blank" class="button">Read more</a>
-        
-        <h2>Tiny Demo</h2>
-        <p>
-          This demo shows how to call Capacitor plugins. Say cheese!
-        </p>
-        <p>
-          <button class="button" id="take-photo">📷 Take Photo</button>
-        </p>
-        <p>
-          <img id="image" style="max-width: 100%; border-radius: 8px;">
-        </p>
-
-        <hr>
-
-        <h2>🔵 Real Bluetooth Scanner</h2>
+        <h2>🔵 BLE Scanner (BleClient)</h2>
         <p>
           Scan for nearby Bluetooth devices (smartwatches, fitness bands, etc.)
           <br><small style="color: #666;">💡 Make sure Bluetooth is enabled on your phone.</small>
@@ -217,14 +219,46 @@ window.customElements.define(
 
         <hr>
 
+        <h2>⚙️ Settings</h2>
+        <p>
+          Configure your advertising prefix
+          <br><small style="color: #666;">💡 Default: abcd1234 (8 characters)</small>
+        </p>
+        <p>
+          <label for="prefix-input" style="display: block; margin-bottom: 8px; font-weight: 600;">Prefix:</label>
+          <input 
+            type="text" 
+            id="prefix-input" 
+            value="abcd1234" 
+            maxlength="8"
+            style="
+              padding: 10px;
+              border: 2px solid #73B5F6;
+              border-radius: 8px;
+              font-size: 1em;
+              width: 200px;
+              font-family: monospace;
+            "
+          />
+          <span id="prefix-length" style="margin-left: 10px; color: #666; font-size: 0.9em;">8/8</span>
+        </p>
+        <div id="prefix-status" style="margin-top: 10px; padding: 10px; background-color: #e3f2fd; border-left: 4px solid #2196F3; border-radius: 5px; font-size: 0.9em; color: #1565C0;">
+          Current prefix: <strong>abcd1234</strong>
+        </div>
+
+        <hr>
+
         <h2>📡 BLE Advertiser (Send Signal)</h2>
         <p>
           Make your phone broadcast as a Bluetooth device!
-          <br><small style="color: #666;">💡 Other devices will be able to detect your phone.</small>
+          <br><small style="color: #666;">💡 Broadcasting with protocol: prefix + state (open/close)</small>
         </p>
         <p>
-          <button class="button button-advertise" id="start-advertising">
-            📡 Start Broadcasting
+          <button class="button button-advertise" id="start-advertising-open">
+            📡 Broadcast OPEN
+          </button>
+          <button class="button button-advertise" id="start-advertising-close" style="margin-left: 10px;">
+            📡 Broadcast CLOSE
           </button>
           <button class="button button-stop" id="stop-advertising" style="display:none;">
             ⏹️ Stop Broadcasting
@@ -232,8 +266,37 @@ window.customElements.define(
         </p>
         
         <div id="advertise-status">
-          Ready to broadcast. Tap "Start Broadcasting" button.
+          Ready to broadcast. Tap "Broadcast OPEN" or "Broadcast CLOSE" button.
         </div>
+
+        <hr>
+
+        <h2>🔍 BLE Advertiser Scanner (Test Your Signal)</h2>
+        <p>
+          Scan for BLE advertisements including your own!
+          <br><small style="color: #666;">🎯 Your advertising signal will be highlighted in yellow. Devices shown in discovery order.</small>
+        </p>
+        <p>
+          <button class="button button-scan" id="start-adv-scan">
+            🔍 Start Adv Scan
+          </button>
+          <button class="button button-stop" id="stop-adv-scan" style="display:none;">
+            ⏹️ Stop Scan
+          </button>
+          <button class="button button-clear" id="clear-adv-devices">
+            🗑️ Clear
+          </button>
+        </p>
+        
+        <div id="scan-adv-status">
+          Ready to scan advertisements. Tap "Start Adv Scan" button.
+        </div>
+
+        <div id="scan-count" class="scan-count" style="display:none;">
+          Found <strong>0</strong> devices
+        </div>
+        
+        <div id="adv-device-list"></div>
 
       </main>
     </div>
@@ -244,27 +307,55 @@ window.customElements.define(
       const self = this;
       let isScanning = false;
       let isAdvertising = false;
+      let isAdvScanning = false;
       let discoveredDevices = new Map();
+      let advDevices = new Map();
+      
+      // UI 업데이트 쓰로틀링
+      let advScanUpdateTimer = null;
+      const ADV_SCAN_UPDATE_INTERVAL = 500;
+      
+      // 발견 순서 저장
+      let deviceOrder = [];
+      
+      // 🆕 프리픽스 관리
+      let currentPrefix = 'abcd1234';
 
-      // 카메라 버튼 (기존 코드 그대로)
-      self.shadowRoot.querySelector('#take-photo').addEventListener('click', async function (e) {
-        try {
-          const photo = await Camera.getPhoto({
-            resultType: 'uri',
-          });
-
-          const image = self.shadowRoot.querySelector('#image');
-          if (!image) {
-            return;
-          }
-
-          image.src = photo.webPath;
-        } catch (e) {
-          console.warn('User cancelled', e);
+      // ========== 프리픽스 입력 관리 ==========
+      const prefixInput = self.shadowRoot.querySelector('#prefix-input');
+      const prefixLength = self.shadowRoot.querySelector('#prefix-length');
+      const prefixStatus = self.shadowRoot.querySelector('#prefix-status');
+      
+      prefixInput.addEventListener('input', function(e) {
+        let value = e.target.value;
+        
+        // 영문자, 숫자만 허용
+        value = value.replace(/[^a-zA-Z0-9]/g, '');
+        
+        // 8글자 제한
+        if (value.length > 8) {
+          value = value.substring(0, 8);
+        }
+        
+        e.target.value = value;
+        prefixLength.textContent = `${value.length}/8`;
+        
+        // 8글자일 때만 업데이트
+        if (value.length === 8) {
+          currentPrefix = value;
+          prefixStatus.innerHTML = `Current prefix: <strong>${currentPrefix}</strong>`;
+          prefixStatus.style.backgroundColor = '#d4edda';
+          prefixStatus.style.borderLeftColor = '#28a745';
+          prefixStatus.style.color = '#155724';
+        } else {
+          prefixStatus.innerHTML = `⚠️ Prefix must be exactly 8 characters (current: ${value.length})`;
+          prefixStatus.style.backgroundColor = '#fff3cd';
+          prefixStatus.style.borderLeftColor = '#ffc107';
+          prefixStatus.style.color = '#856404';
         }
       });
 
-      // 블루투스 초기화 (기존 코드 그대로)
+      // ========== BLE Client 스캔 기능 ==========
       async function initializeBluetooth() {
         try {
           await BleClient.initialize();
@@ -277,7 +368,6 @@ window.customElements.define(
         }
       }
 
-      // 상태 업데이트 함수
       function updateStatus(message, type = '') {
         const statusDiv = self.shadowRoot.querySelector('#bluetooth-status');
         statusDiv.textContent = message;
@@ -290,7 +380,12 @@ window.customElements.define(
         statusDiv.className = type;
       }
 
-      // RSSI 신호 강도 표시 (기존 코드 그대로)
+      function updateAdvScanStatus(message, type = '') {
+        const statusDiv = self.shadowRoot.querySelector('#scan-adv-status');
+        statusDiv.textContent = message;
+        statusDiv.className = type;
+      }
+
       function getRssiClass(rssi) {
         if (rssi > -60) return 'rssi-indicator';
         if (rssi > -80) return 'rssi-indicator rssi-medium';
@@ -303,7 +398,6 @@ window.customElements.define(
         return '📶 Weak';
       }
 
-      // 기기 목록 업데이트 (기존 코드 그대로)
       function updateDeviceList() {
         const deviceListDiv = self.shadowRoot.querySelector('#device-list');
         
@@ -337,7 +431,6 @@ window.customElements.define(
         });
       }
 
-      // 기기 연결 (기존 코드 그대로)
       async function connectToDevice(device) {
         updateStatus(`Connecting to ${device.name || device.deviceId}...`, 'scanning');
         
@@ -373,7 +466,6 @@ window.customElements.define(
         }
       }
 
-      // 스캔 시작 버튼 (기존 코드 그대로)
       self.shadowRoot.querySelector('#scan-bluetooth').addEventListener('click', async function (e) {
         const scanButton = self.shadowRoot.querySelector('#scan-bluetooth');
         const stopButton = self.shadowRoot.querySelector('#stop-scan');
@@ -423,7 +515,6 @@ window.customElements.define(
         }
       });
 
-      // 스캔 중지 버튼 (기존 코드 그대로)
       self.shadowRoot.querySelector('#stop-scan').addEventListener('click', async function() {
         await stopScanning();
       });
@@ -447,43 +538,78 @@ window.customElements.define(
         }
       }
 
-      // ========== 🆕 BLE Advertiser 기능 ==========
-
-      // Advertising 시작 버튼
-      self.shadowRoot.querySelector('#start-advertising').addEventListener('click', async function() {
-        const startBtn = self.shadowRoot.querySelector('#start-advertising');
+      // ========== BLE Advertiser 기능 (프로토콜 기반) ==========
+      
+      const MANUFACTURER_ID = 0x0000; // Company ID 0x0000 사용
+      
+      // ASCII 문자열을 HEX로 변환
+      function stringToHex(str) {
+        let hex = '';
+        for (let i = 0; i < str.length; i++) {
+          const charCode = str.charCodeAt(i);
+          hex += charCode.toString(16).padStart(2, '0');
+        }
+        return hex;
+      }
+      
+      // 광고 시작 함수
+      async function startAdvertisingWithState(state) {
+        const startOpenBtn = self.shadowRoot.querySelector('#start-advertising-open');
+        const startCloseBtn = self.shadowRoot.querySelector('#start-advertising-close');
         const stopBtn = self.shadowRoot.querySelector('#stop-advertising');
-
+        
         try {
           if (!BleAdvertiser || typeof BleAdvertiser.startAdvertising !== 'function') {
             updateAdvertiseStatus('❌ Native plugin not available. Is the Android plugin registered and the app rebuilt?', 'error');
             console.error('BleAdvertiser plugin not available on this platform/runtime');
             return;
           }
-          updateAdvertiseStatus('📡 Starting advertising...', 'scanning');
+          
+          // 🆕 현재 프리픽스 사용
+          const displayName = `${currentPrefix}-${state}`;
+          const manufacturerData = stringToHex(displayName);
+          
+          console.log('=== Advertising Protocol ===');
+          console.log('Prefix:', currentPrefix);
+          console.log('Display Name:', displayName);
+          console.log('Company ID: 0x0000');
+          console.log('Manufacturer Data (HEX):', manufacturerData);
+          console.log('Data size:', manufacturerData.length / 2, 'bytes');
+          console.log('===========================');
+          
+          updateAdvertiseStatus(`📡 Starting advertising (${state.toUpperCase()})...`, 'scanning');
 
           const result = await BleAdvertiser.startAdvertising({
-            serviceUuid: '0000180A-0000-1000-8000-00805F9B34FB', // Device Information Service
-            manufacturerId: 0x004C, // Apple Company ID
-            manufacturerData: '0102030405' // Custom data (hex)
+            deviceName: displayName,           // Display name: "prefix-open"
+            manufacturerId: MANUFACTURER_ID,   // Company ID: 0x0000
+            manufacturerData: manufacturerData // Data: HEX
           });
 
           isAdvertising = true;
-          startBtn.style.display = 'none';
+          startOpenBtn.style.display = 'none';
+          startCloseBtn.style.display = 'none';
           stopBtn.style.display = 'inline-block';
           
-          updateAdvertiseStatus('✅ Broadcasting! Other devices can now detect your phone.', 'connected');
+          updateAdvertiseStatus(`✅ Broadcasting ${state.toUpperCase()}! Name: ${displayName}`, 'connected');
           console.log('Advertising started:', result);
 
         } catch (error) {
           console.error('Advertising failed:', error);
           updateAdvertiseStatus(`❌ Failed: ${error}`, 'error');
         }
+      }
+      
+      self.shadowRoot.querySelector('#start-advertising-open').addEventListener('click', async function() {
+        await startAdvertisingWithState('open');
+      });
+      
+      self.shadowRoot.querySelector('#start-advertising-close').addEventListener('click', async function() {
+        await startAdvertisingWithState('close');
       });
 
-      // Advertising 중지 버튼
       self.shadowRoot.querySelector('#stop-advertising').addEventListener('click', async function() {
-        const startBtn = self.shadowRoot.querySelector('#start-advertising');
+        const startOpenBtn = self.shadowRoot.querySelector('#start-advertising-open');
+        const startCloseBtn = self.shadowRoot.querySelector('#start-advertising-close');
         const stopBtn = self.shadowRoot.querySelector('#stop-advertising');
 
         try {
@@ -495,7 +621,8 @@ window.customElements.define(
           const result = await BleAdvertiser.stopAdvertising();
           
           isAdvertising = false;
-          startBtn.style.display = 'inline-block';
+          startOpenBtn.style.display = 'inline-block';
+          startCloseBtn.style.display = 'inline-block';
           stopBtn.style.display = 'none';
           
           updateAdvertiseStatus('⏹️ Broadcasting stopped', '');
@@ -506,11 +633,224 @@ window.customElements.define(
           updateAdvertiseStatus(`❌ Failed to stop: ${error}`, 'error');
         }
       });
+
+      // ========== BLE Advertiser Scanner (정렬 없음, 발견 순서만) ==========
+      
+      async function setupAdvScanListeners() {
+        try {
+          await BleAdvertiser.addListener('deviceFound', (device) => {
+            console.log('Adv device found:', device.address, 'RSSI:', device.rssi);
+            
+            // 새 기기 발견 시 순서 배열에 추가
+            if (!advDevices.has(device.address)) {
+              deviceOrder.push(device.address);
+            }
+            
+            // 기기 정보 저장
+            advDevices.set(device.address, device);
+            
+            // UI 업데이트는 쓰로틀링 (500ms)
+            if (!advScanUpdateTimer) {
+              advScanUpdateTimer = setTimeout(() => {
+                updateAdvDeviceList();
+                updateAdvScanStatus(`Found ${advDevices.size} device(s)`, 'scanning');
+                advScanUpdateTimer = null;
+              }, ADV_SCAN_UPDATE_INTERVAL);
+            }
+          });
+
+          await BleAdvertiser.addListener('scanError', (error) => {
+            console.error('Adv scan error:', error);
+            updateAdvScanStatus(`❌ Scan error: ${error.error}`, 'error');
+          });
+
+          console.log('Adv scan listeners setup complete');
+        } catch (error) {
+          console.error('Failed to setup adv scan listeners:', error);
+        }
+      }
+
+      function updateAdvDeviceList() {
+        const deviceListDiv = self.shadowRoot.querySelector('#adv-device-list');
+        const scanCountDiv = self.shadowRoot.querySelector('#scan-count');
+        const count = advDevices.size;
+
+        if (isAdvScanning) {
+          scanCountDiv.style.display = 'block';
+          scanCountDiv.querySelector('strong').textContent = count;
+        }
+        
+        if (count === 0) {
+          deviceListDiv.innerHTML = '<p style="color: #999; text-align: center;">No devices found yet...</p>';
+          return;
+        }
+
+        // 🔒 발견 순서대로만 표시 (정렬 없음!)
+        const sortedDevices = deviceOrder
+          .filter(address => advDevices.has(address))
+          .map(address => advDevices.get(address));
+        
+        deviceListDiv.innerHTML = sortedDevices.map(device => {
+          // 🎯 프로토콜 감지 로직 (동적 프리픽스)
+          let isMyDevice = false;
+          let detectionMethod = '';
+          let detectedState = '';
+          let detectedPrefix = '';
+          
+          // 방법 1: Display Name으로 확인
+          if (device.name) {
+            const nameLower = device.name.toLowerCase();
+            const nameMatch = nameLower.match(/^([a-z0-9]{8})-(open|close)$/);
+            
+            if (nameMatch) {
+              detectedPrefix = nameMatch[1];
+              const state = nameMatch[2];
+              
+              // 현재 설정된 프리픽스와 일치하는지 확인
+              if (detectedPrefix.toLowerCase() === currentPrefix.toLowerCase()) {
+                isMyDevice = true;
+                detectionMethod = 'Device Name';
+                detectedState = state.toUpperCase();
+              }
+            }
+          }
+          
+          // 방법 2: Manufacturer Data로 확인 (Company ID 0x0000)
+          if (!isMyDevice && device.manufacturerData) {
+            const mfgEntries = Object.entries(device.manufacturerData);
+            for (const [id, data] of mfgEntries) {
+              if (id === '0') { // Company ID 0x0000
+                const dataLower = data.toLowerCase();
+                
+                // HEX 디코딩 시도
+                try {
+                  let decodedStr = '';
+                  for (let i = 0; i < dataLower.length; i += 2) {
+                    const charCode = parseInt(dataLower.substr(i, 2), 16);
+                    decodedStr += String.fromCharCode(charCode);
+                  }
+                  
+                  const dataMatch = decodedStr.toLowerCase().match(/^([a-z0-9]{8})-(open|close)$/);
+                  if (dataMatch) {
+                    detectedPrefix = dataMatch[1];
+                    const state = dataMatch[2];
+                    
+                    // 현재 설정된 프리픽스와 일치하는지 확인
+                    if (detectedPrefix.toLowerCase() === currentPrefix.toLowerCase()) {
+                      isMyDevice = true;
+                      detectionMethod = 'Manufacturer Data';
+                      detectedState = state.toUpperCase();
+                      break;
+                    }
+                  }
+                } catch (e) {
+                  // HEX 디코딩 실패 무시
+                }
+              }
+            }
+          }
+          
+          const highlightClass = isMyDevice ? 'highlight' : '';
+          
+          let manufacturerInfo = '';
+          if (device.manufacturerData) {
+            const mfgEntries = Object.entries(device.manufacturerData);
+            if (mfgEntries.length > 0) {
+              manufacturerInfo = mfgEntries.map(([id, data]) => {
+                const companyId = id === '0' ? '0x0000' : `0x${parseInt(id).toString(16).padStart(4, '0')}`;
+                return `Company ${companyId}: ${data}`;
+              }).join(', ');
+            }
+          }
+
+          return `
+            <div class="device-item ${highlightClass}">
+              <strong>${isMyDevice ? '🎯 ' : ''}${device.name || 'Unknown Device'}</strong>
+              <span class="${getRssiClass(device.rssi)}">${getRssiText(device.rssi)} (${device.rssi} dBm)</span>
+              <div class="device-id">Address: ${device.address}</div>
+              ${device.serviceUuids && device.serviceUuids.length > 0 ? 
+                `<small>Service UUIDs: ${device.serviceUuids.join(', ')}</small>` : 
+                '<small style="color: #999;">No service UUIDs</small>'
+              }
+              ${manufacturerInfo ? `<small>Manufacturer: ${manufacturerInfo}</small>` : ''}
+              ${isMyDevice ? `<span class="my-device-label">✨ This is YOUR signal! Prefix: ${detectedPrefix} | State: ${detectedState} (Found by: ${detectionMethod})</span>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Adv Scan 시작
+      self.shadowRoot.querySelector('#start-adv-scan').addEventListener('click', async function() {
+        const startBtn = self.shadowRoot.querySelector('#start-adv-scan');
+        const stopBtn = self.shadowRoot.querySelector('#stop-adv-scan');
+
+        try {
+          if (!BleAdvertiser || typeof BleAdvertiser.startScanning !== 'function') {
+            updateAdvScanStatus('❌ BleAdvertiser scanning not available. Make sure plugin is updated.', 'error');
+            return;
+          }
+
+          if (!isAdvScanning) {
+            await setupAdvScanListeners();
+          }
+
+          updateAdvScanStatus('🔍 Scanning for BLE advertisements...', 'scanning');
+          advDevices.clear();
+          deviceOrder = [];
+          updateAdvDeviceList();
+
+          const result = await BleAdvertiser.startScanning();
+          
+          isAdvScanning = true;
+          startBtn.style.display = 'none';
+          stopBtn.style.display = 'inline-block';
+          
+          console.log('Adv scanning started:', result);
+
+        } catch (error) {
+          console.error('Adv scan failed:', error);
+          updateAdvScanStatus(`❌ Failed to start scan: ${error}`, 'error');
+        }
+      });
+
+      // Adv Scan 중지
+      self.shadowRoot.querySelector('#stop-adv-scan').addEventListener('click', async function() {
+        const startBtn = self.shadowRoot.querySelector('#start-adv-scan');
+        const stopBtn = self.shadowRoot.querySelector('#stop-adv-scan');
+
+        try {
+          if (advScanUpdateTimer) {
+            clearTimeout(advScanUpdateTimer);
+            advScanUpdateTimer = null;
+          }
+          
+          const result = await BleAdvertiser.stopScanning();
+          
+          isAdvScanning = false;
+          startBtn.style.display = 'inline-block';
+          stopBtn.style.display = 'none';
+          
+          updateAdvDeviceList();
+          updateAdvScanStatus(`⏹️ Scan stopped. Found ${advDevices.size} device(s).`, '');
+          console.log('Adv scanning stopped:', result);
+
+        } catch (error) {
+          console.error('Stop adv scan failed:', error);
+          updateAdvScanStatus(`❌ Failed to stop: ${error}`, 'error');
+        }
+      });
+
+      // Clear 버튼
+      self.shadowRoot.querySelector('#clear-adv-devices').addEventListener('click', function() {
+        advDevices.clear();
+        deviceOrder = [];
+        updateAdvDeviceList();
+        updateAdvScanStatus('Device list cleared.', '');
+      });
     }
   },
 );
 
-// titlebar는 그대로
 window.customElements.define(
   'capacitor-welcome-titlebar',
   class extends HTMLElement {
